@@ -16,6 +16,7 @@ Skills are organized in a tree — install the whole collection or pick individu
 | **Cloud** | [aws-setup](skills/opensearch-skills/cloud/aws-setup/) | Deploy to Amazon OpenSearch Service or Serverless |
 | **Cloud** | [managed-ingestion-service](skills/opensearch-skills/cloud/managed-ingestion-service/) | Ingest chunks at scale via OSIS pipelines with ASE |
 | **Cloud** | [aiven-setup](skills/opensearch-skills/cloud/aiven-setup/) | Deploy to Aiven for OpenSearch (managed, multi-cloud) |
+| **Cloud** | [instaclustr-setup](skills/opensearch-skills/cloud/instaclustr-setup/) | Provision managed OpenSearch on NetApp Instaclustr |
 
 > More skills coming soon — contributions welcome! See [DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md).
 
@@ -36,6 +37,7 @@ npx skills add opensearch-project/opensearch-agent-skills@trace-analytics --full
 npx skills add opensearch-project/opensearch-agent-skills@aws-setup --full-depth
 npx skills add opensearch-project/opensearch-agent-skills@managed-ingestion-service --full-depth
 npx skills add opensearch-project/opensearch-agent-skills@aiven-setup --full-depth
+npx skills add opensearch-project/opensearch-agent-skills@instaclustr-setup --full-depth
 ```
 
 ### Install options
@@ -80,6 +82,7 @@ Your agent reads the skill instructions and runs the scripts directly — no MCP
 - **Python 3.11+** and [`uv`](https://docs.astral.sh/uv/getting-started/installation/)
 - **Docker** installed and running ([Download Docker](https://docs.docker.com/get-docker/))
 - **For AWS deployment (optional):** AWS credentials configured
+- **For Instaclustr provisioning (optional):** `INSTACLUSTR_API_USERNAME` and a Provisioning API key in `INSTACLUSTR_API_KEY`
 
 ---
 
@@ -126,6 +129,11 @@ skills/
         aiven-01-provision.md         # Provision the managed service
         aiven-02-deploy-search.md     # Deploy the search configuration
         reference.md
+      instaclustr-setup/              # NetApp Instaclustr provisioning
+        SKILL.md
+        reference/                    # API, providers, Terraform
+        scripts/                      # Cluster Management API CLI
+        templates/                    # Emitted Terraform snippets
 tests/                                # pytest test suite
 ```
 

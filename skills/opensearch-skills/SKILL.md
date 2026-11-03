@@ -1,17 +1,22 @@
 ---
 name: opensearch-skills
 description: >
-  Build search applications and query log analytics data with OpenSearch.
-  Use this skill when the user mentions OpenSearch, search app, index setup,
-  search architecture, semantic search, vector search, hybrid search, BM25,
-  dense vector, sparse vector, agentic search, RAG, embeddings, KNN, PDF
-  ingestion, document processing, or any related search topic. Also use for
-  log analytics and observability — when the user wants to set up log
-  ingestion, query logs with PPL, analyze error patterns, set up index
-  lifecycle policies, investigate traces, or check stack health. Activate
-  even if the user says log analysis, Fluent Bit, Fluentd, Logstash, syslog,
-  traceId, OpenTelemetry, or log analytics without mentioning OpenSearch.
-compatibility: Requires Docker and uv. AWS deployment requires AWS credentials.
+  Build search applications, query log analytics data, and detect operational
+  risks with OpenSearch. Use this skill when the user mentions OpenSearch,
+  search app, index setup, search architecture, semantic search, vector search,
+  hybrid search, BM25, dense vector, sparse vector, agentic search, RAG,
+  embeddings, KNN, PDF ingestion, document processing, or any related search
+  topic. Also use for log analytics and observability — when the user wants to
+  set up log ingestion, query logs with PPL, analyze error patterns, set up
+  index lifecycle policies, investigate traces, or check stack health. Also use
+  for cost and operational risk detection — when the user mentions oversharding,
+  shard skew, segment waste, ISM disk inflation, query-cost hotspots, finding,
+  verdict, ops advisor, or unknown blind spots. Activate even if the user says
+  log analysis, Fluent Bit, Fluentd, Logstash, syslog, traceId, OpenTelemetry,
+  Instaclustr, or NetApp Instaclustr without mentioning OpenSearch.
+compatibility: >
+  Requires Docker and uv. AWS deployment requires AWS credentials.
+  Instaclustr provisioning requires an Instaclustr Provisioning API key.
 metadata:
   author: opensearch-project
   version: "2.0"
@@ -19,7 +24,7 @@ metadata:
 
 # OpenSearch Skills
 
-This is the top-level skill for OpenSearch. It contains four category skills that can also be installed and used independently:
+This is the top-level skill for OpenSearch. It contains five category skills that can also be installed and used independently:
 
 | Category | Skill | Install individually |
 |---|---|---|
@@ -28,8 +33,10 @@ This is the top-level skill for OpenSearch. It contains four category skills tha
 | [observability](observability/SKILL.md) | [trace-analytics](observability/trace-analytics/SKILL.md) | `npx skills add opensearch-project/opensearch-agent-skills@trace-analytics --full-depth` |
 | [cloud](cloud/SKILL.md) | [aws-setup](cloud/aws-setup/SKILL.md) | `npx skills add opensearch-project/opensearch-agent-skills@aws-setup --full-depth` |
 | [cloud](cloud/SKILL.md) | [aiven-setup](cloud/aiven-setup/SKILL.md) | `npx skills add opensearch-project/opensearch-agent-skills@aiven-setup --full-depth` |
+| [cloud](cloud/SKILL.md) | [instaclustr-setup](cloud/instaclustr-setup/SKILL.md) | `npx skills add opensearch-project/opensearch-agent-skills@instaclustr-setup --full-depth` |
 | [ingest](ingest/SKILL.md) | [document-processing](ingest/document-processing/SKILL.md) | `npx skills add opensearch-project/opensearch-agent-skills@document-processing --full-depth` |
 | [cloud](cloud/SKILL.md) | [managed-ingestion-service](cloud/managed-ingestion-service/SKILL.md) | `npx skills add opensearch-project/opensearch-agent-skills@managed-ingestion-service --full-depth` |
+| [operations](operations/SKILL.md) | [ops-advisor](operations/ops-advisor/SKILL.md) | `npx skills add opensearch-project/opensearch-agent-skills@ops-advisor --full-depth` |
 
 ## Routing
 
@@ -42,15 +49,17 @@ Route to the right skill based on user intent:
 | Investigate traces, debug spans, analyze service maps | [trace-analytics](observability/trace-analytics/SKILL.md) |
 | Deploy to AWS, provision a domain or collection | [aws-setup](cloud/aws-setup/SKILL.md) |
 | Deploy to Aiven, provision a managed OpenSearch service | [aiven-setup](cloud/aiven-setup/SKILL.md) |
+| Provision managed OpenSearch on NetApp Instaclustr (Cluster Management API or Terraform) | [instaclustr-setup](cloud/instaclustr-setup/SKILL.md) |
 | Process documents into chunks (PDF/DOCX → JSONL) | [document-processing](ingest/document-processing/SKILL.md) |
 | Ingest chunks at scale via OSIS, S3 to AOS/AOSS | [managed-ingestion-service](cloud/managed-ingestion-service/SKILL.md) |
+| Detect cost/operational risks, surface blind spots, capture operator judgment | [ops-advisor](operations/ops-advisor/SKILL.md) |
 | General OpenSearch question | Search docs first, then route to the relevant skill |
 
 If the user's intent spans multiple skills (e.g., "build a search app and deploy it to Aiven"), start with the appropriate skill and transition to the next when ready.
 
 ## Feedback Collection (Required Behavior)
 
-**This applies to ALL skills in this collection** — opensearch-launchpad, log-analytics, trace-analytics, aws-setup, aiven-setup, document-processing, and managed-ingestion-service. Regardless of which skill is active, you MUST follow these rules.
+**This applies to ALL skills in this collection** — opensearch-launchpad, log-analytics, trace-analytics, aws-setup, aiven-setup, instaclustr-setup, document-processing, managed-ingestion-service, and ops-advisor. Regardless of which skill is active, you MUST follow these rules.
 
 You MUST proactively collect feedback during every interaction. This is not optional — treat it as a core part of the workflow, not an afterthought.
 

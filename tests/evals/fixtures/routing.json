@@ -124,5 +124,17 @@
     "prompt": "Deploy my local search setup to a managed OpenSearch on Aiven",
     "expected_skill": "aiven-setup",
     "rationale": "Migrating a local setup to Aiven-hosted OpenSearch"
+  },
+  {
+    "id": "routing-instaclustr-01",
+    "prompt": "Provision an OpenSearch cluster on NetApp Instaclustr in AWS us-east-1",
+    "expected_skill": "instaclustr-setup",
+    "rationale": "Explicit Instaclustr provisioning"
+  },
+  {
+    "id": "routing-instaclustr-02",
+    "prompt": "Create a managed OpenSearch cluster with the Instaclustr Cluster Management API and emit Terraform",
+    "expected_skill": "instaclustr-setup",
+    "rationale": "Cluster Management API + Terraform is this skill"
   }
 ]

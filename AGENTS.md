@@ -60,6 +60,11 @@ skills/
         aiven-01-provision.md     # Provision the managed Aiven service
         aiven-02-deploy-search.md # Deploy the search configuration
         reference.md              # Plan sizing, TLS/CA, HA, troubleshooting
+      instaclustr-setup/          # Leaf skill: NetApp Instaclustr provisioning
+        SKILL.md
+        reference/                # API, providers, Terraform
+        scripts/                  # Cluster Management API CLI
+        templates/                # Emitted Terraform snippets
 tests/                            # pytest test suite (no cluster required)
 ```
 

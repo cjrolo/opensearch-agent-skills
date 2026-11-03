@@ -2,11 +2,11 @@
   "name": "opensearch-agent-skills",
   "displayName": "OpenSearch Agent Skills",
   "version": "0.4.0",
-  "description": "OpenSearch skills to help set up and deploy OpenSearch for a variety of use cases: build search applications with semantic, hybrid, neural sparse, and agentic search strategies; analyze observability data with log analytics (PPL and Query DSL) and distributed traces (OpenTelemetry); deploy to Amazon OpenSearch Service or OpenSearch Serverless with Bedrock integration for embeddings and RAG, or to Aiven for OpenSearch (managed, multi-cloud). Just ask your AI assistant to set up a search app, query logs, investigate traces, or deploy to AWS or Aiven.",
+  "description": "OpenSearch skills to help set up and deploy OpenSearch for a variety of use cases: build search applications with semantic, hybrid, neural sparse, and agentic search strategies; analyze observability data with log analytics (PPL and Query DSL) and distributed traces (OpenTelemetry); deploy to Amazon OpenSearch Service or OpenSearch Serverless with Bedrock integration for embeddings and RAG, to Aiven for OpenSearch (managed, multi-cloud), or to NetApp Instaclustr on AWS, GCP, or Azure. Just ask your AI assistant to set up a search app, query logs, investigate traces, deploy to AWS or Aiven, or provision Instaclustr.",
   "author": {
     "name": "opensearch-project"
   },
   "license": "Apache-2.0",
   "repository": "https://github.com/opensearch-project/opensearch-agent-skills",
-  "keywords": ["search", "observability", "opensearch", "aws", "aiven"]
+  "keywords": ["search", "observability", "opensearch", "aws", "aiven", "gcp", "azure", "instaclustr", "netapp"]
 }
