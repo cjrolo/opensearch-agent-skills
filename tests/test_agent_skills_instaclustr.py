@@ -1,7 +1,9 @@
 import json
 import os
+import re
 import stat
 import sys
+import urllib.parse
 from pathlib import Path
 
 import pytest
@@ -878,12 +880,14 @@ def test_create_without_yes_does_not_post(monkeypatch, capsys):
         "--data-node-size", "SRH-DEV-t4g.small-5",
         "--cluster-manager-node-size", "SRH-DM-DEV-t4g.small-5",
         "--opensearch-version", "2.19.5",
+        "--provider-account-name", "acme-hosted",
     ])
     assert code == 1
     assert transport.calls == []
     err = capsys.readouterr().err
     assert "demo-os" in err
     assert "AWS_VPC" in err
+    assert "acme-hosted" in err
     assert "cost" not in err.lower()
     assert "money" not in err.lower()
     assert "billing" not in err.lower()
@@ -906,10 +910,13 @@ def test_create_yes_posts(monkeypatch, capsys):
         "--data-node-size", "SRH-DEV-t4g.small-5",
         "--cluster-manager-node-size", "SRH-DM-DEV-t4g.small-5",
         "--opensearch-version", "2.19.5",
+        "--provider-account-name", "acme-hosted",
     ])
     assert code == 0
     assert len(transport.calls) == 1
     assert json.loads(capsys.readouterr().out)["id"] == "cid-1"
+    sent = json.loads(transport.calls[0][3].decode())
+    assert sent["dataCentres"][0]["providerAccountName"] == "acme-hosted"
 
 
 def test_create_stdin_yes_posts(monkeypatch, capsys):
@@ -930,6 +937,7 @@ def test_create_stdin_yes_posts(monkeypatch, capsys):
         "--data-node-size", "SRH-DEV-t4g.small-5",
         "--cluster-manager-node-size", "SRH-DM-DEV-t4g.small-5",
         "--opensearch-version", "2.19.5",
+        "--provider-account-name", "acme-hosted",
     ])
     assert code == 0
     assert len(transport.calls) == 1
@@ -952,6 +960,7 @@ def test_create_error_exits_one_with_status_body(monkeypatch, capsys):
         "--data-node-size", "SRH-DEV-t4g.small-5",
         "--cluster-manager-node-size", "SRH-DM-DEV-t4g.small-5",
         "--opensearch-version", "2.19.5",
+        "--provider-account-name", "acme-hosted",
     ])
     assert code == 1
     assert len(transport.calls) == 1
@@ -1228,6 +1237,7 @@ def test_create_invalid_provider_exits_one(monkeypatch, capsys):
         "--data-node-size", "SRH-DEV-t4g.small-5",
         "--cluster-manager-node-size", "SRH-DM-DEV-t4g.small-5",
         "--opensearch-version", "2.19.5",
+        "--provider-account-name", "acme-hosted",
     ])
     assert code == 1
     assert transport.calls == []
@@ -1253,6 +1263,7 @@ def test_create_invalid_settings_json_exits_one(monkeypatch, capsys):
         "--cluster-manager-node-size", "SRH-DM-DEV-t4g.small-5",
         "--opensearch-version", "2.19.5",
         "--aws-settings-json", "{not valid json",
+        "--provider-account-name", "acme-hosted",
     ])
     assert code == 1
     assert transport.calls == []
@@ -1296,3 +1307,351 @@ def test_emit_terraform_internal_value_error_is_not_masked(
                 "{}",
             ]
         )
+
+
+# --- Provider discovery ---------------------------------------------------
+
+_RAW_PROVIDER_DETAILS = {
+    "cloudProviderDetails": [
+        {
+            "cloudProvider": "GCP",
+            "displayName": "Google Cloud Platform",
+            "regions": [
+                {
+                    "name": "us-central1",
+                    "displayName": "Iowa",
+                    "racks": ["us-central1-b", "us-central1-c", "us-central1-f"],
+                    "nodeSizes": [
+                        {
+                            "name": "SRH-DEV-n1-standard-1-30",
+                            "cost": 0.12,
+                            "ssdBacked": True,
+                            "freeTrialEligible": True,
+                            "cpuCores": 1,
+                            "memoryQuota": 3840,
+                            "diskQuota": 30,
+                        },
+                        {
+                            "name": "SRH-DM-DEV-n1-standard-1-30",
+                            "cost": None,
+                            "ssdBacked": None,
+                            "freeTrialEligible": None,
+                            "cpuCores": None,
+                            "memoryQuota": None,
+                            "diskQuota": None,
+                        },
+                    ],
+                    "backupBuckets": [{"name": "bucket", "withoutAutoExpiration": True}],
+                    "mainApplicationVersions": [
+                        {"application": "OPENSEARCH", "version": "3.6.0"},
+                        {"application": "APACHE_CASSANDRA", "version": "5.0.4"},
+                    ],
+                }
+            ],
+        }
+    ]
+}
+
+_REDUCED_PROVIDER_DETAILS = {
+    "cloudProviderDetails": [
+        {
+            "cloudProvider": "GCP",
+            "displayName": "Google Cloud Platform",
+            "regions": [
+                {
+                    "name": "us-central1",
+                    "displayName": "Iowa",
+                    "racks": ["us-central1-b", "us-central1-c", "us-central1-f"],
+                    "nodeSizes": [
+                        {
+                            "name": "SRH-DEV-n1-standard-1-30",
+                            "cpuCores": 1,
+                            "memoryQuota": 3840,
+                            "diskQuota": 30,
+                        },
+                        {"name": "SRH-DM-DEV-n1-standard-1-30"},
+                    ],
+                    "mainApplicationVersions": [
+                        {"application": "OPENSEARCH", "version": "3.6.0"},
+                        {"application": "APACHE_CASSANDRA", "version": "5.0.4"},
+                    ],
+                }
+            ],
+        }
+    ]
+}
+
+_AWS_BYOC_ACCOUNTS = [
+    {
+        "providerAccountName": "acme-aws",
+        "providerAccountId": "pa-1",
+        "cloudProvider": "AWS_VPC",
+        "status": "RUNNING",
+    },
+    {
+        "providerAccountName": "acme-aws-new",
+        "providerAccountId": "pa-2",
+        "cloudProvider": "AWS_VPC",
+        "status": "GENESIS",
+    },
+]
+
+
+def _query(url):
+    return urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)
+
+
+def test_provider_details_sends_provider_and_account_without_region():
+    transport = FakeTransport([(200, json.dumps(_RAW_PROVIDER_DETAILS))])
+    client = InstaclustrClient("alice", "secret-key", transport=transport)
+    client.provider_details("GCP", "acme-hosted")
+    method, url, _headers, body = transport.calls[0]
+    assert method == "GET"
+    assert urllib.parse.urlsplit(url).path == (
+        "/cluster-management/v2/data-sources/cloud-provider-details/v2/"
+    )
+    assert _query(url) == {
+        "cloudProvider": ["GCP"],
+        "providerAccountName": ["acme-hosted"],
+    }
+    assert body is None
+
+
+def test_provider_details_sends_region_only_when_given():
+    transport = FakeTransport([(200, json.dumps(_RAW_PROVIDER_DETAILS))])
+    client = InstaclustrClient("alice", "secret-key", transport=transport)
+    client.provider_details("GCP", "acme hosted", region="us-central1")
+    assert _query(transport.calls[0][1]) == {
+        "cloudProvider": ["GCP"],
+        "providerAccountName": ["acme hosted"],
+        "region": ["us-central1"],
+    }
+
+
+def test_provider_details_retries_429_once():
+    transport = FakeTransport(
+        [(429, "slow"), (200, json.dumps(_RAW_PROVIDER_DETAILS))]
+    )
+    sleeps = []
+    client = InstaclustrClient(
+        "alice", "secret-key", transport=transport, sleep=sleeps.append
+    )
+    client.provider_details("GCP", "acme-hosted")
+    assert sleeps == [1.0]
+    assert len(transport.calls) == 2
+
+
+def test_reduce_provider_details_keeps_selection_fields_only():
+    assert (
+        instaclustr_ops.reduce_provider_details(_RAW_PROVIDER_DETAILS)
+        == _REDUCED_PROVIDER_DETAILS
+    )
+
+
+def test_reduce_provider_details_accepts_live_list_envelope():
+    raw = [{"cloudProviderDetails": _RAW_PROVIDER_DETAILS["cloudProviderDetails"]}]
+    assert (
+        instaclustr_ops.reduce_provider_details(raw)
+        == _REDUCED_PROVIDER_DETAILS
+    )
+
+
+def test_reduce_provider_details_handles_empty_regions():
+    raw = {"cloudProviderDetails": [{"cloudProvider": "GCP", "regions": []}]}
+    assert instaclustr_ops.reduce_provider_details(raw) == {
+        "cloudProviderDetails": [
+            {"cloudProvider": "GCP", "displayName": None, "regions": []}
+        ]
+    }
+
+
+def test_aws_byoc_accounts_calls_byoc_setups_endpoint():
+    transport = FakeTransport([(200, json.dumps(_AWS_BYOC_ACCOUNTS))])
+    client = InstaclustrClient("alice", "secret-key", transport=transport)
+    assert client.aws_byoc_accounts() == _AWS_BYOC_ACCOUNTS
+    method, url, _headers, _body = transport.calls[0]
+    assert method == "GET"
+    assert url == BASE_URL + "/resources/byoc-setups/aws/v1/"
+
+
+def _patch_client(monkeypatch, transport):
+    monkeypatch.setattr(
+        "instaclustr_ops.client_from_env",
+        lambda: InstaclustrClient(
+            "alice", "secret-key", transport=transport, sleep=lambda _s: None
+        ),
+    )
+
+
+def test_provider_details_command_prints_reduced_json(monkeypatch, capsys):
+    _set_creds(monkeypatch)
+    transport = FakeTransport([(200, json.dumps(_RAW_PROVIDER_DETAILS))])
+    _patch_client(monkeypatch, transport)
+    code = main([
+        "provider-details",
+        "--cloud-provider", "GCP",
+        "--provider-account-name", "acme-hosted",
+    ])
+    assert code == 0
+    assert json.loads(capsys.readouterr().out) == _REDUCED_PROVIDER_DETAILS
+    assert "region" not in _query(transport.calls[0][1])
+
+
+def test_provider_details_command_passes_region(monkeypatch, capsys):
+    _set_creds(monkeypatch)
+    transport = FakeTransport([(200, json.dumps(_RAW_PROVIDER_DETAILS))])
+    _patch_client(monkeypatch, transport)
+    code = main([
+        "provider-details",
+        "--cloud-provider", "GCP",
+        "--provider-account-name", "acme-hosted",
+        "--region", "us-central1",
+    ])
+    assert code == 0
+    assert _query(transport.calls[0][1])["region"] == ["us-central1"]
+
+
+@pytest.mark.parametrize(
+    "missing",
+    [["--cloud-provider", "GCP"], ["--provider-account-name", "acme-hosted"]],
+)
+def test_provider_details_command_requires_provider_and_account(missing):
+    with pytest.raises(SystemExit) as exc:
+        main(["provider-details", *missing])
+    assert exc.value.code == 2
+
+
+def test_provider_details_command_rejects_unknown_provider(monkeypatch, capsys):
+    _set_creds(monkeypatch)
+    transport = FakeTransport([])
+    _patch_client(monkeypatch, transport)
+    code = main([
+        "provider-details",
+        "--cloud-provider", "AWS",
+        "--provider-account-name", "acme-hosted",
+    ])
+    assert code == 1
+    assert transport.calls == []
+    assert "error" in json.loads(capsys.readouterr().out)
+
+
+def test_provider_details_command_empty_regions_exits_zero(monkeypatch, capsys):
+    _set_creds(monkeypatch)
+    raw = {"cloudProviderDetails": [{"cloudProvider": "AZURE", "regions": []}]}
+    transport = FakeTransport([(200, json.dumps(raw))])
+    _patch_client(monkeypatch, transport)
+    code = main([
+        "provider-details",
+        "--cloud-provider", "AZURE",
+        "--provider-account-name", "acme-hosted",
+    ])
+    assert code == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["cloudProviderDetails"][0]["regions"] == []
+
+
+def test_aws_byoc_accounts_command_prints_all_accounts(monkeypatch, capsys):
+    _set_creds(monkeypatch)
+    transport = FakeTransport([(200, json.dumps(_AWS_BYOC_ACCOUNTS))])
+    _patch_client(monkeypatch, transport)
+    code = main(["aws-byoc-accounts"])
+    assert code == 0
+    assert json.loads(capsys.readouterr().out) == _AWS_BYOC_ACCOUNTS
+
+
+def test_aws_byoc_accounts_command_empty_list_exits_zero(monkeypatch, capsys):
+    _set_creds(monkeypatch)
+    transport = FakeTransport([(200, "[]")])
+    _patch_client(monkeypatch, transport)
+    code = main(["aws-byoc-accounts"])
+    assert code == 0
+    assert json.loads(capsys.readouterr().out) == []
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["compatible-versions"],
+        [
+            "provider-details",
+            "--cloud-provider", "GCP",
+            "--provider-account-name", "acme-hosted",
+        ],
+        ["aws-byoc-accounts"],
+    ],
+)
+def test_discovery_401_exits_like_credential_probe(monkeypatch, capsys, argv):
+    _set_creds(monkeypatch)
+    transport = FakeTransport([(401, "unauthorized")])
+    _patch_client(monkeypatch, transport)
+    code = main(argv)
+    assert code == 1
+    assert json.loads(capsys.readouterr().out) == {
+        "status": 401,
+        "body": "unauthorized",
+    }
+    assert len(transport.calls) == 1
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        [
+            "provider-details",
+            "--cloud-provider", "GCP",
+            "--provider-account-name", "acme-hosted",
+        ],
+        ["aws-byoc-accounts"],
+    ],
+)
+def test_discovery_missing_credentials_exits_two(monkeypatch, capsys, argv):
+    monkeypatch.delenv("INSTACLUSTR_API_USERNAME", raising=False)
+    monkeypatch.delenv("INSTACLUSTR_API_KEY", raising=False)
+    assert main(argv) == 2
+    assert "error" in json.loads(capsys.readouterr().out)
+
+
+def test_create_requires_provider_account_name():
+    with pytest.raises(SystemExit) as exc:
+        main([
+            "create", "--yes",
+            "--name", "demo-os",
+            "--cloud-provider", "GCP",
+            "--region", "us-central1",
+            "--data-centre-name", "GCP_us-central1",
+            "--network", "10.7.0.0/16",
+            "--data-node-size", "SRH-DEV-n1-standard-1-30",
+            "--cluster-manager-node-size", "SRH-DM-DEV-n1-standard-1-30",
+            "--opensearch-version", "3.6.0",
+        ])
+    assert exc.value.code == 2
+
+
+# --- Discovery docs -------------------------------------------------------
+
+
+def test_skill_interview_uses_provider_details_and_requires_account():
+    skill = (_SKILL_DIR / "SKILL.md").read_text()
+    assert "provider-details" in skill
+    assert "aws-byoc-accounts" in skill
+    assert "Create Cluster" in skill
+    assert "--provider-account-name" in skill
+    assert not re.search(r"\bINSTACLUSTR\b", skill)
+    assert "omit" not in skill.lower()
+    selection = skill.split("## Workflow", 1)[1].split("## Commands", 1)[0]
+    assert "compatible-sizes" not in selection
+    assert "credential" in selection.lower()
+
+
+def test_provider_docs_drop_omit_rule_and_universal_casing():
+    providers = (_SKILL_DIR / "reference" / "providers.md").read_text()
+    assert "Omit `providerAccountName`" not in providers
+    assert "not `us-east-1`" not in providers
+    assert "provider-details" in providers
+    assert not re.search(r"\bINSTACLUSTR\b", providers)
+
+
+def test_api_docs_list_discovery_endpoints():
+    api = (_SKILL_DIR / "reference" / "api.md").read_text()
+    assert "/data-sources/cloud-provider-details/v2/" in api
+    assert "/resources/byoc-setups/aws/v1/" in api

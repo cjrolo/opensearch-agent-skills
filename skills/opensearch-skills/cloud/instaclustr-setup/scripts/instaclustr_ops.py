@@ -191,6 +191,34 @@ class InstaclustrClient:
         )
         return data
 
+    def provider_details(
+        self,
+        cloud_provider: str,
+        provider_account_name: str,
+        region: str | None = None,
+    ) -> object:
+        query = {
+            "cloudProvider": cloud_provider,
+            "providerAccountName": provider_account_name,
+        }
+        if region is not None:
+            query["region"] = region
+        _, data = self.request(
+            "GET",
+            "/data-sources/cloud-provider-details/v2/?"
+            + urllib.parse.urlencode(query),
+            retry_on_429=True,
+        )
+        return data
+
+    def aws_byoc_accounts(self) -> object:
+        _, data = self.request(
+            "GET",
+            "/resources/byoc-setups/aws/v1/",
+            retry_on_429=True,
+        )
+        return data
+
     def create_cluster(self, payload: dict) -> dict:
         status, data = self.request(
             "POST", CREATE_PATH, payload, retry_on_429=False
@@ -209,6 +237,52 @@ class InstaclustrClient:
             retry_on_429=True,
         )
         return data
+
+
+_NODE_SIZE_DETAIL_KEYS = ("cpuCores", "memoryQuota", "diskQuota")
+
+
+def reduce_provider_details(raw: dict | list) -> dict:
+    """Keep only the fields the agent offers when choosing a region and sizes.
+
+    The documented sample is an object with ``cloudProviderDetails``. The live
+    API returns that object inside a one-element list.
+    """
+    if isinstance(raw, list):
+        raw = raw[0] if raw else {}
+    if not isinstance(raw, dict):
+        raw = {}
+    providers = []
+    for provider in raw.get("cloudProviderDetails") or []:
+        regions = []
+        for region in provider.get("regions") or []:
+            node_sizes = []
+            for size in region.get("nodeSizes") or []:
+                reduced = {"name": size.get("name")}
+                for key in _NODE_SIZE_DETAIL_KEYS:
+                    if size.get(key) is not None:
+                        reduced[key] = size[key]
+                node_sizes.append(reduced)
+            regions.append(
+                {
+                    "name": region.get("name"),
+                    "displayName": region.get("displayName"),
+                    "racks": region.get("racks") or [],
+                    "nodeSizes": node_sizes,
+                    "mainApplicationVersions": region.get(
+                        "mainApplicationVersions"
+                    )
+                    or [],
+                }
+            )
+        providers.append(
+            {
+                "cloudProvider": provider.get("cloudProvider"),
+                "displayName": provider.get("displayName"),
+                "regions": regions,
+            }
+        )
+    return {"cloudProviderDetails": providers}
 
 
 def cluster_is_running(body: dict) -> bool:
@@ -582,6 +656,18 @@ def _build_parser() -> argparse.ArgumentParser:
         "compatible-versions", help="List available OpenSearch versions."
     )
 
+    details = sub.add_parser(
+        "provider-details",
+        help="List regions, racks, node sizes, and versions for one provider account.",
+    )
+    details.add_argument("--cloud-provider", required=True)
+    details.add_argument("--provider-account-name", required=True)
+    details.add_argument("--region", default=None)
+
+    sub.add_parser(
+        "aws-byoc-accounts", help="List AWS BYOC provider accounts."
+    )
+
     create = sub.add_parser("create", help="Create an OpenSearch cluster.")
     create.add_argument("--name", required=True)
     create.add_argument("--cloud-provider", required=True)
@@ -605,7 +691,7 @@ def _build_parser() -> argparse.ArgumentParser:
     create.add_argument(
         "--pci-compliance-mode", action="store_true", default=False
     )
-    create.add_argument("--provider-account-name", default=None)
+    create.add_argument("--provider-account-name", required=True)
     create.add_argument("--aws-settings-json", default=None)
     create.add_argument("--gcp-settings-json", default=None)
     create.add_argument("--azure-settings-json", default=None)
@@ -688,7 +774,9 @@ def _cmd_create(args: argparse.Namespace) -> int:
             "About to create OpenSearch cluster:",
             f"  name: {args.name}",
             f"  cloud provider: {args.cloud_provider}",
+            f"  provider account: {args.provider_account_name}",
             f"  region / data centre: {args.region} / {args.data_centre_name}",
+            f"  network: {args.network}",
             f"  data node size: {args.data_node_size}",
             f"  cluster manager node size: {args.cluster_manager_node_size}",
             f"  opensearch version: {args.opensearch_version}",
@@ -749,6 +837,21 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.command == "compatible-versions":
             _print_json(client_from_env().list_versions())
+            return 0
+        if args.command == "provider-details":
+            if args.cloud_provider not in ALLOWED_CLOUD_PROVIDERS:
+                raise UserInputError(
+                    f"Unsupported cloud provider: {args.cloud_provider}"
+                )
+            raw = client_from_env().provider_details(
+                args.cloud_provider,
+                args.provider_account_name,
+                region=args.region,
+            )
+            _print_json(reduce_provider_details(raw or {}))
+            return 0
+        if args.command == "aws-byoc-accounts":
+            _print_json(client_from_env().aws_byoc_accounts())
             return 0
         if args.command == "create":
             return _cmd_create(args)

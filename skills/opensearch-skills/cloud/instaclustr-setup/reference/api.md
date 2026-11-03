@@ -26,8 +26,20 @@ https://api.instaclustr.com/cluster-management/v2
 |---|---|---|
 | Compatible versions | `GET` | `/data-sources/applications/opensearch/versions/v2/` |
 | Compatible node sizes | `GET` | `/data-sources/applications/opensearch/compatible-node-sizes/v2/` |
+| Provider details | `GET` | `/data-sources/cloud-provider-details/v2/?cloudProvider=…&providerAccountName=…[&region=…]` |
+| AWS BYOC accounts | `GET` | `/resources/byoc-setups/aws/v1/` |
 | Create cluster | `POST` | `/resources/applications/opensearch/clusters/v2/` |
 | Get cluster | `GET` | `/resources/applications/opensearch/clusters/v2/{id}` |
+
+`provider-details` prints a reduced response: per provider, each region's
+`name`, `displayName`, `racks`, `nodeSizes` (`name`, plus `cpuCores`,
+`memoryQuota`, and `diskQuota` when non-null), and
+`mainApplicationVersions` as returned. Other fields are dropped.
+`aws-byoc-accounts` prints the API list unchanged. An empty region list or
+account list is a successful result (exit 0), not an error.
+
+GCP and Azure have no BYOC account list endpoint; those account names come
+from the console.
 
 There is **no delete endpoint in v1** of this skill. Tear-down is done by the
 user via the Instaclustr console or `terraform destroy`.
@@ -52,8 +64,9 @@ user via the Instaclustr console or `terraform destroy`.
 | Status | Meaning | Behavior |
 |---|---|---|
 | `401` / `403` | Bad credentials or non-Provisioning key | **Stop.** Ask the user to fix `INSTACLUSTR_API_USERNAME` / `INSTACLUSTR_API_KEY`. Do not retry. |
-| `400` | Invalid payload (e.g. bad version, size, region) | Show the response body, re-run `compatible-versions` / `compatible-sizes`, correct the payload, then try again. |
-| `429` | Rate limited | Read-only calls (`versions`, `sizes`, `get`) retry once after ~1s. **`create` is never retried** — report and let the user decide. |
+| `400` on `provider-details` | Provider or account name rejected | Show the body. Ask the user to copy the Provider Account value from the console again. |
+| `400` on `create` | Invalid payload (e.g. bad version, size, region) | Show the response body, re-run `provider-details` with the same provider and account, rebuild the plan from it, then try again. |
+| `429` | Rate limited | Read-only calls (`versions`, `sizes`, `provider-details`, `aws-byoc-accounts`, `get`) retry once after ~1s. **`create` is never retried** — report and let the user decide. |
 | `5xx` | Server error | Report the error. **Never auto-retry `create`.** |
 
 Successful create responses must be HTTP `200` or `202`. Any other response

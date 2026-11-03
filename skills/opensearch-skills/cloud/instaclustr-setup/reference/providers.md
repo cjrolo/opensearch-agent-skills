@@ -6,16 +6,34 @@ hand-write JSON.
 
 ## Common rules
 
-- **`region`** uses Instaclustr region names in upper snake case, e.g.
-  `US_EAST_1` (not `us-east-1`), `EU_WEST_1`, `US_WEST_2`.
+- **`providerAccountName`** is sent on every create, hosted or BYOC. Hosted
+  account names differ per customer, so never assume one.
+- **`region`** is copied from the `name` field of a `provider-details`
+  region, exactly as returned. Casing differs by provider (for example an
+  AWS region and a GCP region are not spelled the same way). Do not convert
+  between casings.
+- **`numberOfRacks`**, node sizes, and the OpenSearch version come from the
+  same `provider-details` region entry.
 - **`network`** is a CIDR block sized between `/16` and `/26`. It must not
   overlap ranges you intend to peer with.
 - The agent **must not provision VPCs, subnets, or networks.** For BYOC, the
   user supplies existing network / account identifiers.
 
+## Finding the provider account name
+
+| Deployment | How to get `providerAccountName` |
+|---|---|
+| Hosted on any cloud (Instaclustr's account) | User copies **Provider Account** from the console **Create Cluster** page. |
+| AWS BYOC | `aws-byoc-accounts`; offer names with `status` `RUNNING`. |
+| GCP or Azure BYOC | User copies it from the console **Create Cluster** page. No list API exists. |
+
+An existing cluster's `get` output also shows the account it was created
+under, in `dataCentres[].providerAccountName`.
+
 ## Instaclustr-hosted (Instaclustr-run account)
 
-Instaclustr runs the underlying cloud account. **Omit `providerAccountName`.**
+Instaclustr runs the underlying cloud account. Pass the account name the
+user copied from the console.
 
 - `cloudProvider`: `AWS_VPC`, `GCP`, or `AZURE` / `AZURE_AZ`
 - `region`, `network`, node sizes, version — no provider-specific settings
@@ -94,6 +112,13 @@ Official schema:
 
 ## Confirming allowed values
 
-Region and node-size validity depends on provider. Always confirm choices
-against `compatible-sizes` and `compatible-versions` before creating; a `400`
-usually means a value is not offered for the chosen provider/region.
+Region, rack, node-size, and version validity depends on the provider and
+the provider account. Take every one of those values from the latest
+`provider-details` response for that provider and account. The flat
+`compatible-sizes` list spans all providers and is not a selection menu.
+`compatible-versions` is the version menu only when the chosen region lists
+no OpenSearch entries in `mainApplicationVersions`.
+
+A `400` from `create` usually means a value is not offered for that
+provider, account, and region: re-run `provider-details` and rebuild the
+plan from it.

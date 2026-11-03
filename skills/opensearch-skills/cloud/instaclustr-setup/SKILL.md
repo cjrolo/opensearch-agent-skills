@@ -48,40 +48,69 @@ uv run python skills/opensearch-skills/cloud/instaclustr-setup/scripts/instaclus
 
 ## Workflow
 
-1. **Check credentials.** Run `compatible-versions` as a cheap probe. If it
-   returns versions, the credentials work. A `401`/`403` means the key is
-   wrong or is not a Provisioning key — stop and ask the user to fix it.
+Steps 2–6 are an interview. Ask them in order; do not ask the user for a
+value the next discovery call can supply, and never offer a value that the
+latest `provider-details` response did not contain.
 
-2. **Collect requirements.** Ask for: cloud provider, region / data centre
-   name, cluster name, OpenSearch version, and node sizes. For BYOC
-   (bring-your-own-cloud) also collect `providerAccountName` and the
-   provider-specific network settings. The API requires `awsSettings`,
-   `gcpSettings`, or `azureSettings` as a one-element array and only the block
-   matching `cloudProvider` is valid. Read [reference/providers.md](reference/providers.md)
-   for exact current keys, region naming (`US_EAST_1`, not `us-east-1`), and
-   the `/16`–`/26` network CIDR rule. Do not provision VPCs; the user supplies
-   existing network ids.
+1. **Check credentials.** Run `compatible-versions` as the credential probe.
+   If it returns versions, the credentials work. A `401`/`403` means the key
+   is wrong or is not a Provisioning key — stop and ask the user to fix it.
 
-3. **Catalog allowed values.** Run `compatible-versions` and `compatible-sizes`.
-   Only offer values that appear in those lists. Never guess a version or node
-   size.
+2. **Cloud provider.** Ask which provider: `AWS_VPC`, `GCP`, `AZURE`, or
+   `AZURE_AZ`. For `AWS_VPC`, also ask whether the cluster runs in
+   Instaclustr's account (hosted) or the user's own AWS account (BYOC).
 
-4. **Show the plan, confirm, then create.** Present name, provider, region /
-   data centre, node sizes, and version. No cost language. Gather explicit
-   confirmation from the user in the conversation ("yes, create it"), then run
-   `create --yes` so it proceeds without depending on interactive stdin — an
-   agent shell cannot reliably answer a blocking `stdin` prompt. Do not pass
-   `--yes` until the user has confirmed in the conversation. `create` is never
-   retried automatically — if it returns `429` or `5xx`, report the error and
-   let the user decide.
+3. **Provider account name.** Every create sends `--provider-account-name`;
+   the CLI refuses to create without it.
+   - **AWS BYOC:** run `aws-byoc-accounts` and offer the
+     `providerAccountName` values whose `status` is `RUNNING`. Other rows are
+     setups still in progress; mention them but do not offer them.
+   - **Hosted (any cloud), and GCP or Azure BYOC:** there is no API that
+     lists these names. Ask the user to copy the **Provider Account** value
+     from the Instaclustr console **Create Cluster** page. Never fill it in
+     yourself, and never reuse an example name.
 
-5. **Wait for RUNNING.** Run `wait --cluster-id <id>`. The CLI polls at its
+4. **Catalog.** Run
+   `provider-details --cloud-provider <provider> --provider-account-name <name>`.
+   Offer the regions from that response, using each region's `name` exactly
+   as returned (casing differs by provider). If `regions` is empty, tell the
+   user this account has no regions for that provider and ask for a
+   different account name or provider.
+
+5. **Region-specific choices.** After the user picks a region, use only that
+   region's entry:
+   - **Racks:** `--number-of-racks` is the length of `racks`. Send fewer only
+     if the user asks, and never fewer than 1.
+   - **Node sizes:** both `--data-node-size` and
+     `--cluster-manager-node-size` come from that region's `nodeSizes`.
+   - **Version:** entries in `mainApplicationVersions` whose `application` is
+     `OPENSEARCH` (case-insensitive) are the version menu. If there are none,
+     the `compatible-versions` output is the version menu.
+
+6. **User-chosen fields.** Ask for the cluster name, the data-centre name
+   (suggest `<provider>_<region name>`; any label is fine), and a network
+   CIDR between `/16` and `/26`. For BYOC, collect the provider settings
+   described in [reference/providers.md](reference/providers.md). Do not
+   provision VPCs; the user supplies existing network ids.
+
+7. **Show the plan, confirm, then create.** Present name, provider, provider
+   account, region, data centre, network, both node sizes, and version. No
+   cost language. Gather explicit confirmation from the user in the
+   conversation ("yes, create it"), then run `create --yes` so it proceeds
+   without depending on interactive stdin — an agent shell cannot reliably
+   answer a blocking `stdin` prompt. Do not pass `--yes` until the user has
+   confirmed in the conversation. `create` is never retried automatically —
+   if it returns `429` or `5xx`, report the error and let the user decide. If
+   it returns `400`, re-run `provider-details` with the same provider and
+   account and rebuild the plan from that response.
+
+8. **Wait for RUNNING.** Run `wait --cluster-id <id>`. The CLI polls at its
    default 1.1s interval with a finite timeout on each HTTP request (see
    [reference/api.md](reference/api.md)); do not change the interval to work
    around rate limits. If the API reports `OPERATION_FAILED` or terminal
    cluster status `FAILED`, stop immediately and report the CLI's JSON error.
 
-6. **Report connection details.** Fetch the cluster with
+9. **Report connection details.** Fetch the cluster with
    `get --cluster-id <id>`. In `dataCentres[].nodes[]`, use `nodeRoles` to
    derive OpenSearch URLs from OpenSearch-role `publicAddress` /
    `privateAddress` values as `https://<address>:9200`, and Dashboards URLs
@@ -93,13 +122,13 @@ uv run python skills/opensearch-skills/cloud/instaclustr-setup/scripts/instaclus
    otherwise tell the user to copy the default user password from the
    Instaclustr console. Never invent a password.
 
-7. **Write env file (if asked).** Run `write-env` to save
+10. **Write env file (if asked).** Run `write-env` to save
    `OPENSEARCH_HOST`/`PORT`/`USER` (and `PASSWORD` only when known). The CLI
    atomically writes or replaces the file with mode `0600`. If any step after
    create fails, report the **existing** cluster id — never run a second
    `create` to fix local files.
 
-8. **Emit Terraform (if asked).** Run `emit-terraform` with the **original
+11. **Emit Terraform (if asked).** Run `emit-terraform` with the **original
    create payload** and the cluster id. This produces `main.tf` plus a README
    describing the import flow. Read [reference/terraform.md](reference/terraform.md).
    Do not reconstruct Terraform from a final `GET` response.
@@ -108,9 +137,11 @@ uv run python skills/opensearch-skills/cloud/instaclustr-setup/scripts/instaclus
 
 | Command | Purpose |
 |---|---|
-| `compatible-versions` | List available OpenSearch versions. |
-| `compatible-sizes` | List compatible node sizes. |
-| `create` | Create a cluster (prompts unless `--yes`). |
+| `compatible-versions` | Credential probe; version menu when the region lists no OpenSearch versions. |
+| `aws-byoc-accounts` | List AWS BYOC provider accounts and their status. |
+| `provider-details --cloud-provider <p> --provider-account-name <n> [--region <r>]` | Regions, racks, node sizes, and versions for one provider account. |
+| `compatible-sizes` | Flat node-size list across all providers. Not a selection menu. |
+| `create` | Create a cluster (prompts unless `--yes`; requires `--provider-account-name`). |
 | `get --cluster-id <id>` | Fetch a cluster by id. |
 | `wait --cluster-id <id>` | Poll until `RUNNING`. |
 | `write-env` | Write an OpenSearch connection env file. |
@@ -119,8 +150,11 @@ uv run python skills/opensearch-skills/cloud/instaclustr-setup/scripts/instaclus
 ## Key rules
 
 - **`401`/`403`** — stop immediately; the credentials or key type are wrong.
-- **`400`** — show the response body, then re-run `compatible-versions` /
-  `compatible-sizes` and correct the payload. Do not blindly retry.
+- **`400` from `provider-details`** — show the body; the provider or account
+  name was rejected. Ask the user to copy the Provider Account value again.
+- **`400` from `create`** — show the body, re-run `provider-details` with the
+  same provider and account, and rebuild the plan only from that response.
+  Do not blindly retry.
 - **`429` / `5xx` on create** — report and pause. Never auto-retry a create.
 - **No delete.** v1 has no delete command. To tear down, direct the user to
   the Instaclustr console or a user-run `terraform destroy`.
@@ -132,5 +166,5 @@ uv run python skills/opensearch-skills/cloud/instaclustr-setup/scripts/instaclus
 ## References
 
 - [reference/api.md](reference/api.md) — auth, endpoints, rate limits, error handling.
-- [reference/providers.md](reference/providers.md) — provider payload shapes and regions.
+- [reference/providers.md](reference/providers.md) — provider accounts, discovery, and payload shapes.
 - [reference/terraform.md](reference/terraform.md) — import flow and destroy guidance.
