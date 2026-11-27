@@ -16,7 +16,7 @@ Skills are organized in a tree — install the whole collection or pick individu
 | **Cloud** | [aws-setup](skills/opensearch-skills/cloud/aws-setup/) | Deploy to Amazon OpenSearch Service or Serverless |
 | **Cloud** | [managed-ingestion-service](skills/opensearch-skills/cloud/managed-ingestion-service/) | Ingest chunks at scale via OSIS pipelines with ASE |
 | **Cloud** | [aiven-setup](skills/opensearch-skills/cloud/aiven-setup/) | Deploy to Aiven for OpenSearch (managed, multi-cloud) |
-| **Cloud** | [instaclustr-setup](skills/opensearch-skills/cloud/instaclustr-setup/) | Provision managed OpenSearch on NetApp Instaclustr |
+| **Cloud** | [instaclustr-setup](skills/opensearch-skills/cloud/instaclustr-setup/) | Provision NetApp Instaclustr OpenSearch, then deploy a search configuration |
 
 > More skills coming soon — contributions welcome! See [DEVELOPER_GUIDE.md](DEVELOPER_GUIDE.md).
 

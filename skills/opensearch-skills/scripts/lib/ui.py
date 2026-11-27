@@ -687,6 +687,19 @@ def _kill_existing_ui() -> None:
         pass
 
 
+def _split_remote_endpoint(endpoint: str) -> tuple[str, int]:
+    """Split a remote endpoint into host and port. Default port is 443."""
+    value = endpoint.strip()
+    if "://" in value:
+        value = value.split("://", 1)[1]
+    value = value.split("/", 1)[0]
+    if value.count(":") == 1:
+        host, port_text = value.rsplit(":", 1)
+        if host and port_text.isdigit():
+            return host, int(port_text)
+    return value, 443
+
+
 def launch_ui(
     index_name: str = "",
     endpoint: str = "",
@@ -731,9 +744,10 @@ def launch_ui(
                 if not aws_service:
                     aws_service = "aoss" if ".aoss." in endpoint else "es"
 
+        host, port = _split_remote_endpoint(endpoint)
         _endpoint_override = {
-            "host": endpoint,
-            "port": 443 if (aws_region and aws_service) else 443,
+            "host": host,
+            "port": port,
             "use_ssl": True,
             "username": username,
             "password": password,

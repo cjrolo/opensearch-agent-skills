@@ -9,8 +9,27 @@ from pathlib import Path
 _SCRIPTS_DIR = Path(__file__).resolve().parents[1] / "skills" / "opensearch-skills" / "scripts"
 sys.path.insert(0, str(_SCRIPTS_DIR))
 
-from lib.ui import _has_local_chunks
+from lib.ui import _has_local_chunks, _split_remote_endpoint
 from lib import ingest
+
+
+def test_split_remote_endpoint_defaults_to_443():
+    assert _split_remote_endpoint("search.example.com") == ("search.example.com", 443)
+    assert _split_remote_endpoint("https://search.example.com/path") == (
+        "search.example.com",
+        443,
+    )
+
+
+def test_split_remote_endpoint_keeps_explicit_port():
+    assert _split_remote_endpoint("search.example.cnodes.io:9200") == (
+        "search.example.cnodes.io",
+        9200,
+    )
+    assert _split_remote_endpoint("https://search.example.cnodes.io:9200") == (
+        "search.example.cnodes.io",
+        9200,
+    )
 
 
 def test_has_local_chunks_empty_index_name():

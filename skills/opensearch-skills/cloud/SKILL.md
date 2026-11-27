@@ -29,7 +29,7 @@ Category skill for deploying OpenSearch to managed cloud infrastructure.
 |---|---|
 | [aws-setup](aws-setup/SKILL.md) | Provision and configure Amazon OpenSearch Service domains and Serverless collections, then deploy search configurations |
 | [aiven-setup](aiven-setup/SKILL.md) | Provision a managed Aiven for OpenSearch service, then deploy search configurations to it |
-| [instaclustr-setup](instaclustr-setup/SKILL.md) | Provision NetApp Instaclustr managed OpenSearch (Cluster Management API, then Terraform) |
+| [instaclustr-setup](instaclustr-setup/SKILL.md) | Provision a NetApp Instaclustr managed OpenSearch cluster, then deploy search configurations to it |
 | [managed-ingestion-service](managed-ingestion-service/SKILL.md) | Ingest chunks at scale via OSIS pipelines with optional ASE (semantic_enrichment) |
 
 ## When to Use
@@ -49,8 +49,9 @@ Read [aiven-setup/SKILL.md](aiven-setup/SKILL.md) when the user wants to:
 
 Read [instaclustr-setup/SKILL.md](instaclustr-setup/SKILL.md) when the user wants to:
 - Provision a NetApp Instaclustr managed OpenSearch cluster
+- Deploy a local search setup to Instaclustr
 - Use the Instaclustr Cluster Management API or emit Instaclustr Terraform
-- Set up BYOC OpenSearch on Instaclustr (AWS_VPC, GCP, or Azure)
+- Set up Instaclustr-hosted or BYOC OpenSearch (AWS, GCP, or Azure)
 
 Read [managed-ingestion-service/SKILL.md](managed-ingestion-service/SKILL.md) when the user wants to:
 - Ingest JSONL chunks into an AOS domain or AOSS collection at scale via OSIS

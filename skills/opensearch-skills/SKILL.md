@@ -49,7 +49,7 @@ Route to the right skill based on user intent:
 | Investigate traces, debug spans, analyze service maps | [trace-analytics](observability/trace-analytics/SKILL.md) |
 | Deploy to AWS, provision a domain or collection | [aws-setup](cloud/aws-setup/SKILL.md) |
 | Deploy to Aiven, provision a managed OpenSearch service | [aiven-setup](cloud/aiven-setup/SKILL.md) |
-| Provision managed OpenSearch on NetApp Instaclustr (Cluster Management API or Terraform) | [instaclustr-setup](cloud/instaclustr-setup/SKILL.md) |
+| Deploy to Instaclustr, provision a managed OpenSearch cluster | [instaclustr-setup](cloud/instaclustr-setup/SKILL.md) |
 | Process documents into chunks (PDF/DOCX → JSONL) | [document-processing](ingest/document-processing/SKILL.md) |
 | Ingest chunks at scale via OSIS, S3 to AOS/AOSS | [managed-ingestion-service](cloud/managed-ingestion-service/SKILL.md) |
 | Detect cost/operational risks, surface blind spots, capture operator judgment | [ops-advisor](operations/ops-advisor/SKILL.md) |

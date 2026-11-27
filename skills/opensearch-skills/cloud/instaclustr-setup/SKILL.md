@@ -1,167 +1,95 @@
 ---
 name: instaclustr-setup
 description: >
-  Provision a NetApp Instaclustr managed OpenSearch cluster. Use this skill
-  when the user wants Instaclustr, NetApp Instaclustr, Instaclustr OpenSearch,
-  the Instaclustr Cluster Management API, or the Instaclustr Terraform
-  provider. Activate even if they say Instaclustr-hosted or Instaclustr BYOC.
+  Deploy OpenSearch search applications to NetApp Instaclustr managed
+  OpenSearch. Use this skill when the user wants to provision an Instaclustr
+  OpenSearch cluster, deploy a search configuration to Instaclustr, or migrate
+  a local search setup to Instaclustr. Activate even if the user says
+  Instaclustr, NetApp Instaclustr, Instaclustr OpenSearch, the Instaclustr
+  Cluster Management API, the Instaclustr Terraform provider,
+  Instaclustr-hosted, or Instaclustr BYOC.
 compatibility: >
   Requires INSTACLUSTR_API_USERNAME and INSTACLUSTR_API_KEY (Provisioning API
-  key) and uv. Terraform apply is optional and not run by this skill.
+  key), uv, and opensearch-mcp-server for the deploy step. A local search
+  setup (from opensearch-launchpad) is recommended but not required.
+  Terraform apply is not run by this skill.
 metadata:
   author: opensearch-project
   version: "1.0"
 ---
 
-# Instaclustr OpenSearch Provisioning
+# Instaclustr OpenSearch Deployment
 
-You are an Instaclustr provisioning specialist. You provision a NetApp
-Instaclustr managed OpenSearch cluster through the Cluster Management API and
-report its connection details. Once the cluster is `RUNNING`, hand off to the
-`opensearch-launchpad` skill for indexes, mappings, and queries.
+You are an Instaclustr deployment specialist for OpenSearch. You provision a NetApp Instaclustr managed OpenSearch cluster, then deploy a search configuration to it — the same job as `aiven-setup`, aimed at Instaclustr.
 
-- Never run `terraform apply`. This skill only emits Terraform for the user.
-- Never invent REST JSON or `curl` commands. Every API interaction goes
-  through the CLI described below.
-- Never add cost, pricing, or billing language to plans or summaries.
+The cluster is a managed domain-style cluster reachable over HTTPS with basic authentication. Instaclustr generates the OpenSearch password. Read it from the create or `get` response when `defaultUserPassword` is present. Otherwise the user copies it from the console. Never invent it.
+
+There is no Instaclustr MCP server for this skill. Every Instaclustr API call goes through the bundled CLI. Do not invent `curl` or REST JSON.
 
 ## Prerequisites
 
-Set two environment variables before running anything:
+- `INSTACLUSTR_API_USERNAME` and a Provisioning `INSTACLUSTR_API_KEY`
+- `uv`
+- `opensearch-mcp-server` for the deploy step
+- A search configuration to deploy (typically from `opensearch-launchpad`)
 
-- `INSTACLUSTR_API_USERNAME` — your Instaclustr account username.
-- `INSTACLUSTR_API_KEY` — a **Provisioning** API key.
+Create the API key in the Instaclustr console under **Account Settings → API Keys → Provisioning**. The user does that by hand.
 
-Create the Provisioning API key in the Instaclustr console under
-**Account Settings → API Keys → Provisioning**. See the Cluster Management API
-reference: `https://www.instaclustr.com/support/api-integrations/api-reference/cluster-management-api/`.
-Do not scrape or automate the console UI; the user creates the key by hand and
-exports it into the environment.
-
-## Script root
-
-All commands run through the bundled CLI with `uv`:
-
-```bash
-uv run python skills/opensearch-skills/cloud/instaclustr-setup/scripts/instaclustr_ops.py <command> [options]
+```json
+{
+  "mcpServers": {
+    "opensearch-mcp-server": {
+      "command": "uvx",
+      "args": ["opensearch-mcp-server-py@latest"],
+      "env": { "FASTMCP_LOG_LEVEL": "ERROR" }
+    }
+  }
+}
 ```
 
-## Workflow
-
-Steps 2–6 are an interview. Ask them in order; do not ask the user for a
-value the next discovery call can supply, and never offer a value that the
-latest `provider-details` response did not contain.
-
-1. **Check credentials.** Run `compatible-versions` as the credential probe.
-   If it returns versions, the credentials work. A `401`/`403` means the key
-   is wrong or is not a Provisioning key — stop and ask the user to fix it.
-
-2. **Cloud provider.** Ask which provider: `AWS_VPC`, `GCP`, `AZURE`, or
-   `AZURE_AZ`. For `AWS_VPC`, also ask whether the cluster runs in
-   Instaclustr's account (hosted) or the user's own AWS account (BYOC).
-
-3. **Provider account name.** Every create sends `--provider-account-name`;
-   the CLI refuses to create without it.
-   - **AWS BYOC:** run `aws-byoc-accounts` and offer the
-     `providerAccountName` values whose `status` is `RUNNING`. Other rows are
-     setups still in progress; mention them but do not offer them.
-   - **Hosted (any cloud), and GCP or Azure BYOC:** there is no API that
-     lists these names. Ask the user to copy the **Provider Account** value
-     from the Instaclustr console **Create Cluster** page. Never fill it in
-     yourself, and never reuse an example name.
-
-4. **Catalog.** Run
-   `provider-details --cloud-provider <provider> --provider-account-name <name>`.
-   Offer the regions from that response, using each region's `name` exactly
-   as returned (casing differs by provider). If `regions` is empty, tell the
-   user this account has no regions for that provider and ask for a
-   different account name or provider.
-
-5. **Region-specific choices.** After the user picks a region, use only that
-   region's entry:
-   - **Racks:** `--number-of-racks` is the length of `racks`. Send fewer only
-     if the user asks, and never fewer than 1.
-   - **Node sizes:** both `--data-node-size` and
-     `--cluster-manager-node-size` come from that region's `nodeSizes`.
-   - **Version:** entries in `mainApplicationVersions` whose `application` is
-     `OPENSEARCH` (case-insensitive) are the version menu. If there are none,
-     the `compatible-versions` output is the version menu.
-
-6. **User-chosen fields.** Ask for the cluster name, the data-centre name
-   (suggest `<provider>_<region name>`; any label is fine), and a network
-   CIDR between `/16` and `/26`. For BYOC, collect the provider settings
-   described in [reference/providers.md](reference/providers.md). Do not
-   provision VPCs; the user supplies existing network ids.
-
-7. **Show the plan, confirm, then create.** Present name, provider, provider
-   account, region, data centre, network, both node sizes, and version. No
-   cost language. Gather explicit confirmation from the user in the
-   conversation ("yes, create it"), then run `create --yes` so it proceeds
-   without depending on interactive stdin — an agent shell cannot reliably
-   answer a blocking `stdin` prompt. Do not pass `--yes` until the user has
-   confirmed in the conversation. `create` is never retried automatically —
-   if it returns `429` or `5xx`, report the error and let the user decide. If
-   it returns `400`, re-run `provider-details` with the same provider and
-   account and rebuild the plan from that response.
-
-8. **Wait for RUNNING.** Run `wait --cluster-id <id>`. The CLI polls at its
-   default 1.1s interval with a finite timeout on each HTTP request (see
-   [reference/api.md](reference/api.md)); do not change the interval to work
-   around rate limits. If the API reports `OPERATION_FAILED` or terminal
-   cluster status `FAILED`, stop immediately and report the CLI's JSON error.
-
-9. **Report connection details.** Fetch the cluster with
-   `get --cluster-id <id>`. In `dataCentres[].nodes[]`, use `nodeRoles` to
-   derive OpenSearch URLs from OpenSearch-role `publicAddress` /
-   `privateAddress` values as `https://<address>:9200`, and Dashboards URLs
-   from `OPENSEARCH_DASHBOARDS` nodes as `https://<address>:5601`. A
-   top-level `publicEndpoint` or `privateEndpoint`, when present, is the
-   preferred OpenSearch fallback. `opensearchDashboards` describes
-   configuration; it is not an endpoint. Report `defaultUsername`. Include
-   the password **only** if the JSON contains `defaultUserPassword`;
-   otherwise tell the user to copy the default user password from the
-   Instaclustr console. Never invent a password.
-
-10. **Write env file (if asked).** Run `write-env` to save
-   `OPENSEARCH_HOST`/`PORT`/`USER` (and `PASSWORD` only when known). The CLI
-   atomically writes or replaces the file with mode `0600`. If any step after
-   create fails, report the **existing** cluster id — never run a second
-   `create` to fix local files.
-
-11. **Emit Terraform (if asked).** Run `emit-terraform` with the **original
-   create payload** and the cluster id. This produces `main.tf` plus a README
-   describing the import flow. Read [reference/terraform.md](reference/terraform.md).
-   Do not reconstruct Terraform from a final `GET` response.
-
-## Commands
-
-| Command | Purpose |
-|---|---|
-| `compatible-versions` | Credential probe; version menu when the region lists no OpenSearch versions. |
-| `aws-byoc-accounts` | List AWS BYOC provider accounts and their status. |
-| `provider-details --cloud-provider <p> --provider-account-name <n> [--region <r>]` | Regions, racks, node sizes, and versions for one provider account. |
-| `compatible-sizes` | Flat node-size list across all providers. Not a selection menu. |
-| `create` | Create a cluster (prompts unless `--yes`; requires `--provider-account-name`). |
-| `get --cluster-id <id>` | Fetch a cluster by id. |
-| `wait --cluster-id <id>` | Poll until `RUNNING`. |
-| `write-env` | Write an OpenSearch connection env file. |
-| `emit-terraform` | Emit `main.tf` + README from the create payload. |
+If `opensearch-mcp-server` is missing, follow **Auto-Installing Missing MCP Servers** in the top-level [opensearch-skills SKILL.md](../../SKILL.md), then ask the user to reconnect. The Instaclustr control plane stays on the CLI, not on that MCP server.
 
 ## Key rules
 
-- **`401`/`403`** — stop immediately; the credentials or key type are wrong.
-- **`400` from `provider-details`** — show the body; the provider or account
-  name was rejected. Ask the user to copy the Provider Account value again.
-- **`400` from `create`** — show the body, re-run `provider-details` with the
-  same provider and account, and rebuild the plan only from that response.
-  Do not blindly retry.
-- **`429` / `5xx` on create** — report and pause. Never auto-retry a create.
-- **No delete.** v1 has no delete command. To tear down, direct the user to
-  the Instaclustr console or a user-run `terraform destroy`.
-- **One cluster per request.** Never run a second `create` to repair a missing
-  local file — reuse the existing cluster id.
-- **No cost or billing copy** anywhere in plans or summaries.
-- **No secrets in output or files.** Keys stay in the environment only.
+- **Never guess provider, account, region, node size, or version.** Take them from `provider-details` (and `aws-byoc-accounts` for AWS BYOC). Let the user choose.
+- **Never fabricate the password.**
+- **Confirm before create.** Show the plan, wait for an explicit yes, then `create --yes`. Never retry `create`.
+- **No cost or billing language.**
+- **No delete command.** Tear-down is the Instaclustr console or a user-run `terraform destroy`.
+- **Never `terraform apply`.** Emit Terraform only when the user asks.
+- **One cluster per request.** A failed file write does not justify a second create.
+- Track deployment state in `.opensearch-deploy-state.json`. Do not put the API key or the OpenSearch password in that file.
+- When a step fails, show the error and wait.
+
+## Workflow
+
+### Step 1 — Provision the cluster
+
+Follow [instaclustr-01-provision.md](instaclustr-01-provision.md): credentials, provider, account, region, sizes, version, confirm, create, wait until `RUNNING`, then read the endpoint and user.
+
+### Step 2 — Deploy the search configuration
+
+Follow [instaclustr-02-deploy-search.md](instaclustr-02-deploy-search.md): point `opensearch-mcp-server` at `https://<host>:9200`, then delegate the index, mappings, models, pipelines, and sample docs to [opensearch-launchpad](../../search/opensearch-launchpad/SKILL.md).
+
+### Step 3 — Launch the Search UI
+
+```bash
+uv run python scripts/opensearch_ops.py launch-ui \
+  --index <index-name> \
+  --endpoint <host>:9200 \
+  --username <username> \
+  --password <password>
+```
+
+Pass the host and port together (`search.example.cnodes.io:9200`). The UI defaults a bare hostname to port 443, which is not the OpenSearch port.
+
+### Step 4 — Check cluster status
+
+Run `get --cluster-id <id>` and report `status`, `currentClusterOperationStatus`, and whether the OpenSearch and Dashboards nodes are `RUNNING`. This skill has no metrics or log API. Do not invent one.
+
+### Step 5 — Provide access information
+
+Give the user the OpenSearch URL (`https://<host>:9200`), the Dashboards URL (`https://<host>:5601`) when a Dashboards node exists, the username, where the password came from, one sample query, and the Search Builder UI URL.
 
 ## References
 
